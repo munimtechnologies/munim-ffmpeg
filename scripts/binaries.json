@@ -1,5 +1,5 @@
 {
   "archive": "munim-ffmpeg-binaries.tar.gz",
-  "sha256": "bb79c743cedf47a4f8ca06f5fc2fe5cd835cc50a0caf9f2c99106186aa0e4ed9",
-  "ffmpeg": "9.0.2"
+  "sha256": "4a39eb16b72f1b56378ca9cc741ddeddec3ee324e864a35ee4a46d0037359dab",
+  "ffmpeg": "9.1"
 }

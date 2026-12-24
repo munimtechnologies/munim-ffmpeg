@@ -1,3 +1,15 @@
+## [0.11.0](https://github.com/munimtechnologies/munim-ffmpeg/compare/v0.10.1...v0.11.0) (2026-12-24)
+
+### ✨ Features
+
+* **binaries:** FFmpeg 9.1 with WebP and SVT-AV1 encoding ([43bf424](https://github.com/munimtechnologies/munim-ffmpeg/commit/43bf424e5f20729269f94eb083e5c49570c82ada))
+* helpers to trim, join, edit, watermark, caption and stream video ([811fdc5](https://github.com/munimtechnologies/munim-ffmpeg/commit/811fdc5ef90b9aeff3d47fd7824169defd3edc0e))
+
+### 🛠️ Other changes
+
+* **deps:** patch vulnerable dev dependencies (undici) ([#17](https://github.com/munimtechnologies/munim-ffmpeg/issues/17)) ([03c2e07](https://github.com/munimtechnologies/munim-ffmpeg/commit/03c2e074d454ada3994a7d9ac2be55013b103810))
+* **deps:** React Native 0.88.2, Expo 58.1.5 and semantic-release 26 ([895b48c](https://github.com/munimtechnologies/munim-ffmpeg/commit/895b48c88c7cf12031e84ab0cd7e5b638293a694))
+
 ## [0.10.1](https://github.com/munimtechnologies/munim-ffmpeg/compare/v0.10.0...v0.10.1) (2026-11-17)
 
 ### 🐛 Bug Fixes
