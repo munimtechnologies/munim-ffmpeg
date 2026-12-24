@@ -182,6 +182,11 @@ The example app runs a 30+-check suite covering encoding, muxing, trimming,
 filters, subtitles, AVIF, FFprobe, cancellation and protocols. Run it on a physical device for
 each platform; `npm run example:ios` and `npm run example:android` install it.
 
+[`test/run-in-simulator.sh`](test/run-in-simulator.sh) needs no app: it links
+the arm64 simulator slice into a command-line program, makes several runs in
+one process, and runs `test/helpers.test.ts` against it. `Build binaries` does
+this on every run.
+
 Two environments cannot validate everything:
 
 - **Android emulators** have no working MediaCodec encoder: it reports success

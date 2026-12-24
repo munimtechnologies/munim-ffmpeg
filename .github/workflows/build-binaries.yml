@@ -165,6 +165,25 @@ jobs:
             ${{ env.FFMPEG_WORKSPACE }}/build/ffmpeg-${{ matrix.sdk }}-${{ matrix.arch }}-configure.log
             ${{ env.FFMPEG_WORKSPACE }}/build/ios-${{ matrix.sdk }}-${{ matrix.arch }}/ffbuild/config.log
 
+  # Compiling proves little about FFmpeg's tools running inside a process, so
+  # one slice is run for real. Kept apart from the bundle, which doesn't wait.
+  simulator:
+    name: Run in the iOS Simulator
+    needs: ios
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: slice-ios-iphonesimulator-arm64
+          path: slice
+      - name: Run the helper tests on the built FFmpeg
+        run: scripts/ffmpeg/test/run-in-simulator.sh "$(find "$PWD/slice" -name libmunimffmpeg.a)"
+
   package:
     name: Package bundle
     needs: [android, ios]
