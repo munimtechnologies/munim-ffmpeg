@@ -55,6 +55,13 @@ if [ ! -s "$TMP/defined" ]; then
   exit 1
 fi
 
+# build-ios.sh renames every libwebp symbol to munim_*, because apps often link
+# a libwebp of their own. An unprefixed one means the rename missed something.
+if grep -E '^_(WebP|SharpYuv|VP8[A-Z])' "$TMP/defined" >&2; then
+  echo "  $SDK_NAME $ARCH: libwebp symbols above are not prefixed with munim_" >&2
+  exit 1
+fi
+
 {
   while read -r symbol; do printf -- '-Wl,-u,%s\n' "$symbol"; done < "$TMP/external"
   for framework in $FRAMEWORKS; do printf -- '-framework\n%s\n' "$framework"; done

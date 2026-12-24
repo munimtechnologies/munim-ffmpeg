@@ -14,7 +14,7 @@ on:
     inputs:
       ffmpeg_version:
         description: FFmpeg release to build
-        default: '9.0.2'
+        default: '9.1'
       release_tag:
         description: >-
           Attach the bundle to this GitHub release (for example v0.6.0). Leave
@@ -30,7 +30,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  FFMPEG_VERSION: ${{ inputs.ffmpeg_version || '9.0.2' }}
+  FFMPEG_VERSION: ${{ inputs.ffmpeg_version || '9.1' }}
   FFMPEG_WORKSPACE: ${{ github.workspace }}/.build
   NDK_VERSION: 27.1.12297006
 
@@ -205,10 +205,11 @@ jobs:
             echo '</details>'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Kept longer than the slices: a release is cut from this bundle.
       - name: Upload bundle
         uses: actions/upload-artifact@v7
         with:
-          retention-days: 1
+          retention-days: 7
           name: munim-ffmpeg-binaries
           if-no-files-found: error
           path: |
