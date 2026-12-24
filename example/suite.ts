@@ -1,18 +1,31 @@
 import { Directory, File, Paths } from 'expo-file-system'
 import { Platform } from 'react-native'
 import {
+  addAudio,
+  addText,
+  addWatermark,
+  burnSubtitles,
   cancel,
   cancelAll,
   compressVideo,
+  concatVideos,
+  createAnimatedImage,
+  createHls,
   createThumbnail,
+  createThumbnails,
+  createThumbnailStrip,
+  editVideo,
   execute,
   executeCommand,
+  extractAudio,
   formatArguments,
   getFFmpegVersion,
   getMediaDuration,
   getMediaInformation,
+  getMediaSummary,
   getSessionState,
   getVideoStream,
+  getWaveform,
   listDecoders,
   listDemuxers,
   listEncoders,
@@ -25,6 +38,7 @@ import {
   probe,
   resume,
   setLogBatchInterval,
+  trimVideo,
 } from 'munim-ffmpeg'
 
 import { RAW_VIDEO, rawVideoFrames, wavFixture } from './fixture'
@@ -1567,6 +1581,265 @@ export async function runSuite(
         `wrote ${stream?.codec_name} ${stream?.width}x${stream?.height}`
       )
       return `${thumbnail.size} bytes, ${result.width}x${result.height} at ${result.timeMs} ms`
+    })
+  )
+
+  // Brightness of each frame, 16 being black: the way to tell from JavaScript
+  // whether something was drawn.
+  const brightness = async (uri: string) => {
+    const result = await execute([
+      '-hide_banner',
+      '-i',
+      uri,
+      '-vf',
+      'signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-',
+      '-f',
+      'null',
+      '-',
+    ])
+    assert(result.success, result.failStackTrace ?? result.output)
+    return [...result.output.matchAll(/YAVG=([\d.]+)/g)].map((match) =>
+      Number(match[1])
+    )
+  }
+  const isNear = (actual: number | undefined, expected: number) =>
+    actual !== undefined && Math.abs(actual - expected) < 300
+
+  record(
+    await run('trimVideo copies and cuts accurately', async () => {
+      const seconds = SOURCE_SECONDS
+      const range = { startMs: 0, endMs: (seconds * 1000) / 2 }
+      const copied = await trimVideo(
+        muxed.uri,
+        new File(directory, 'trim-copy.mp4').uri,
+        range
+      )
+      const accurate = await trimVideo(
+        muxed.uri,
+        new File(directory, 'trim-accurate.mp4').uri,
+        { ...range, mode: 'accurate' }
+      )
+      const lengths = [
+        (await getMediaSummary(copied.output)).durationMs,
+        (await getMediaSummary(accurate.output)).durationMs,
+      ]
+      assert(
+        lengths.every((length) => isNear(length, range.endMs)),
+        `expected ${range.endMs} ms, got ${lengths.join(' and ')}`
+      )
+      return `copy ${lengths[0]} ms, ${accurate.encoder} ${lengths[1]} ms`
+    })
+  )
+
+  record(
+    await run('editVideo crops, rotates and changes speed', async () => {
+      const result = await editVideo(
+        muxed.uri,
+        new File(directory, 'edited.mp4').uri,
+        {
+          crop: { x: 0, y: 0, width: RAW_WIDTH, height: RAW_HEIGHT - 16 },
+          rotate: 90,
+          speed: 2,
+          volume: 0.5,
+        }
+      )
+      const { video: track, durationMs } = await getMediaSummary(result.output)
+      assert(
+        track?.width === result.width && track?.height === result.height,
+        `reported ${result.width}x${result.height}, wrote ${track?.width}x${track?.height}`
+      )
+      assert(
+        isNear(durationMs, (SOURCE_SECONDS * 1000) / 2),
+        `lasts ${durationMs} ms`
+      )
+      return `${result.encoder}, ${track?.width}x${track?.height}, ${durationMs} ms`
+    })
+  )
+
+  record(
+    await run('Draws a watermark, text and subtitles', async () => {
+      const black = new File(directory, 'black.mp4')
+      const image = new File(directory, 'white.png')
+      const srt = new File(directory, "it's [subs], 1.srt")
+      srt.create({ overwrite: true })
+      srt.write('1\n00:00:00,000 --> 00:00:05,000\nHELLO SUBTITLES\n')
+      for (const args of [
+        [
+          'color=black:s=320x240:r=10:d=2[v]',
+          ...['-c:v', 'libopenh264', '-pix_fmt', 'yuv420p', black.uri],
+        ],
+        ['color=white:s=64x64:d=1[v]', '-frames:v', '1', image.uri],
+      ]) {
+        const [graph, ...rest] = args
+        const result = await execute([
+          ...['-y', '-hide_banner', '-filter_complex', graph!],
+          ...['-map', '[v]', ...rest],
+        ])
+        assert(result.success, result.failStackTrace ?? result.output)
+      }
+
+      const levels: Record<string, number | undefined> = {}
+      const measure = async (name: string, output: string) => {
+        levels[name] = (await brightness(output))[10]
+      }
+      const target = (name: string) => new File(directory, name).uri
+      await measure('nothing', black.uri)
+      await measure(
+        'watermark',
+        (await addWatermark(black.uri, { image: image.uri }, target('wm.mp4')))
+          .output
+      )
+      await measure(
+        'text',
+        (
+          await addText(
+            black.uri,
+            { text: 'مرحبا, hello', fontSize: 48, position: 'center' },
+            target('text.mp4')
+          )
+        ).output
+      )
+      await measure(
+        'subtitles',
+        (
+          await burnSubtitles(
+            black.uri,
+            { path: srt.uri, style: { Fontsize: 40 } },
+            target('subs.mp4')
+          )
+        ).output
+      )
+      const summary = Object.entries(levels)
+        .map(([name, level]) => `${name} ${level?.toFixed(1)}`)
+        .join(', ')
+      for (const name of ['watermark', 'text', 'subtitles']) {
+        assert(
+          (levels[name] ?? 0) > (levels.nothing ?? 16) + 0.4,
+          `${name} was not drawn: ${summary}`
+        )
+      }
+      return summary
+    })
+  )
+
+  record(
+    await run('concatVideos copies or re-encodes as needed', async () => {
+      const same = await concatVideos(
+        [muxed.uri, muxed.uri],
+        new File(directory, 'join-same.mp4').uri
+      )
+      assert(same.mode === 'copy', `matching clips were ${same.mode}d`)
+      const mixed = await concatVideos(
+        [muxed.uri, scaled.uri],
+        new File(directory, 'join-mixed.mp4').uri
+      )
+      assert(mixed.mode === 'reencode', 'different clips were copied')
+      const summary = await getMediaSummary(mixed.output)
+      assert(
+        isNear(summary.durationMs, SOURCE_SECONDS * 2000),
+        `joined clip lasts ${summary.durationMs} ms`
+      )
+      assert(summary.audioTracks.length === 1, 'the joined clip has no audio')
+      return `copied, then ${mixed.encoder} for ${summary.durationMs} ms`
+    })
+  )
+
+  record(
+    await run('Extracts, adds and measures audio', async () => {
+      const music = await extractAudio(
+        muxed.uri,
+        new File(directory, 'sound.mp3').uri
+      )
+      const scored = await addAudio(
+        video.uri,
+        music.output,
+        new File(directory, 'scored.mp4').uri,
+        { loop: true }
+      )
+      const waveform = await getWaveform(scored.output, { samples: 20 })
+      assert(
+        waveform.peaks.length >= 19 && Math.max(...waveform.peaks) > 0.01,
+        `peaks: ${waveform.peaks.join(', ')}`
+      )
+      return `${waveform.peaks.length} bars, loudest ${Math.max(...waveform.peaks)}`
+    })
+  )
+
+  record(
+    await run('Creates GIF and WebP animations', async () => {
+      const sizes: string[] = []
+      for (const name of ['animation.gif', 'animation.webp']) {
+        const file = new File(directory, name)
+        await createAnimatedImage(muxed.uri, file.uri, {
+          fps: 8,
+          maxWidth: 160,
+        })
+        const [track] = (await getMediaInformation(file.uri)).streams ?? []
+        assert(track?.codec_type === 'video', `${name} cannot be read back`)
+        sizes.push(`${name} ${file.size} bytes`)
+      }
+      return sizes.join(', ')
+    })
+  )
+
+  record(
+    await run('Takes several thumbnails and a strip', async () => {
+      const frames = await createThumbnails(
+        video.uri,
+        (index) => new File(directory, `frame-${index}.webp`).uri,
+        { count: 3, maxWidth: 80 }
+      )
+      const strip = await createThumbnailStrip(
+        video.uri,
+        new File(directory, 'strip.jpg').uri,
+        { count: 6, columns: 3, maxTileWidth: 80 }
+      )
+      const { video: picture } = await getMediaSummary(strip.path)
+      assert(
+        picture?.width === strip.tileWidth * 3 &&
+          picture.height === strip.tileHeight * 2,
+        `strip is ${picture?.width}x${picture?.height}`
+      )
+      return `${frames.length} WebP frames, strip ${picture.width}x${picture.height}`
+    })
+  )
+
+  record(
+    await run('Packages HLS with two renditions', async () => {
+      const result = await createHls(
+        muxed.uri,
+        `${directory.uri.replace(/\/$/, '')}/hls`,
+        {
+          segmentSeconds: 1,
+          renditions: [{}, { maxHeight: 144 }],
+        }
+      )
+      const master = await new File(
+        result.playlist.startsWith('/')
+          ? `file://${result.playlist}`
+          : result.playlist
+      ).text()
+      const levels = master.match(/#EXT-X-STREAM-INF/g)?.length
+      assert(levels === 2, `master playlist lists ${levels} variants`)
+      const { durationMs } = await getMediaSummary(result.playlist)
+      assert(
+        isNear(durationMs, SOURCE_SECONDS * 1000),
+        `stream lasts ${durationMs} ms`
+      )
+      return `${result.encoder}, ${levels} variants, ${durationMs} ms`
+    })
+  )
+
+  record(
+    await run('Encodes AV1 video', async () => {
+      const result = await compressVideo(
+        scaled.uri,
+        new File(directory, 'av1.mp4').uri,
+        { codec: 'av1' }
+      )
+      const { video: track } = await getMediaSummary(result.output)
+      assert(track?.codec === 'av1', `wrote ${track?.codec}`)
+      return `${result.encoder} in ${result.session.durationMs} ms`
     })
   )
 

@@ -1,6 +1,6 @@
 # munim-ffmpeg example
 
-An Expo app (SDK 57, React Native 0.86) with two screens:
+An Expo app (SDK 58, React Native 0.88) with two screens:
 
 - **Playground** — pick a video from the device or generate one from
   JavaScript fixtures, inspect it with FFprobe, transcode it through whichever
@@ -8,7 +8,7 @@ An Expo app (SDK 57, React Native 0.86) with two screens:
   libaom, embed soft subtitles into an MKV, burn them in with libass, and
   cancel a running command. Every action is a plain FFmpeg argument array, so
   the source doubles as a set of recipes. See [`Playground.tsx`](./Playground.tsx).
-- **Device suite** — the 30+ checks used to verify each release on real
+- **Device suite** — the 40+ checks used to verify each release on real
   hardware. It runs automatically on launch, renders each result, writes
   `munim-ffmpeg-suite.json` to the app's document directory, and logs a
   `MUNIM_FFMPEG_SUITE_RESULT` line. See [`suite.ts`](./suite.ts).

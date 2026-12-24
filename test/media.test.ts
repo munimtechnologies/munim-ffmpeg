@@ -8,6 +8,7 @@ import {
   getRotation,
   getVideoStream,
   normalizePath,
+  summarizeMedia,
 } from '../src/media.ts'
 
 describe('normalizePath', () => {
@@ -91,5 +92,94 @@ describe('stream helpers', () => {
       3
     )
     assert.equal(getMediaDuration({ format: { duration: 'N/A' } }), undefined)
+  })
+})
+
+describe('summarizeMedia', () => {
+  it('turns the report into numbers and named tracks', () => {
+    assert.deepEqual(
+      summarizeMedia({
+        format: {
+          format_name: 'matroska,webm',
+          duration: '12.3456',
+          size: '1000',
+          bit_rate: '128600',
+          tags: { title: 'Clip' },
+        },
+        streams: [
+          {
+            index: 0,
+            codec_type: 'video',
+            codec_name: 'hevc',
+            profile: 'Main 10',
+            width: 1920,
+            height: 1080,
+            pix_fmt: 'yuv420p10le',
+            color_transfer: 'arib-std-b67',
+            avg_frame_rate: '30/1',
+            side_data_list: [{ rotation: -90 }],
+          },
+          {
+            index: 1,
+            codec_type: 'audio',
+            codec_name: 'aac',
+            sample_rate: '48000',
+            channels: 2,
+            channel_layout: 'stereo',
+            bit_rate: '96000',
+            tags: { language: 'eng' },
+          },
+          { index: 2, codec_type: 'subtitle', codec_name: 'subrip' },
+        ],
+        chapters: [
+          {
+            id: 0,
+            start_time: '0.000000',
+            end_time: '5.500000',
+            tags: { title: 'One' },
+          },
+        ],
+      }),
+      {
+        container: 'matroska,webm',
+        durationMs: 12346,
+        sizeBytes: 1000,
+        bitrateKbits: 129,
+        video: {
+          codec: 'hevc',
+          profile: 'Main 10',
+          width: 1080,
+          height: 1920,
+          rotation: 90,
+          frameRate: 30,
+          bitrateKbits: undefined,
+          pixelFormat: 'yuv420p10le',
+          hdr: true,
+        },
+        audioTracks: [
+          {
+            codec: 'aac',
+            sampleRate: 48000,
+            channels: 2,
+            channelLayout: 'stereo',
+            bitrateKbits: 96,
+            language: 'eng',
+            title: undefined,
+          },
+        ],
+        subtitleTracks: [
+          { codec: 'subrip', language: undefined, title: undefined },
+        ],
+        chapters: [{ startMs: 0, endMs: 5500, title: 'One' }],
+        tags: { title: 'Clip' },
+      }
+    )
+  })
+
+  it('copes with a report that has nothing in it', () => {
+    const summary = summarizeMedia({})
+    assert.equal(summary.video, undefined)
+    assert.equal(summary.durationMs, undefined)
+    assert.deepEqual(summary.audioTracks, [])
   })
 })

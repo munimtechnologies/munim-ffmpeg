@@ -175,3 +175,121 @@ export function getFrameRate(stream: MediaStream): number | undefined {
   }
   return undefined
 }
+
+export interface VideoTrackSummary {
+  codec?: string
+  profile?: string
+  /** As displayed, after {@link getRotation} is applied. */
+  width?: number
+  height?: number
+  /** Clockwise, in degrees. */
+  rotation: number
+  frameRate?: number
+  bitrateKbits?: number
+  pixelFormat?: string
+  /** True for HDR10, HDR10+, Dolby Vision (PQ) and HLG footage. */
+  hdr: boolean
+}
+
+export interface AudioTrackSummary {
+  codec?: string
+  sampleRate?: number
+  channels?: number
+  /** For example `stereo` or `5.1`. */
+  channelLayout?: string
+  bitrateKbits?: number
+  /** The track's language tag, usually ISO 639-2 such as `eng`. */
+  language?: string
+  title?: string
+}
+
+export interface SubtitleTrackSummary {
+  codec?: string
+  language?: string
+  title?: string
+}
+
+export interface ChapterSummary {
+  startMs: number
+  endMs: number
+  title?: string
+}
+
+export interface MediaSummary {
+  /** Container names FFmpeg knows the file by, for example `mov,mp4,m4a,3gp,3g2,mj2`. */
+  container?: string
+  durationMs?: number
+  sizeBytes?: number
+  bitrateKbits?: number
+  /** The first video track that is not cover art. */
+  video?: VideoTrackSummary
+  /** In file order, so the index is the `trackIndex` other functions take. */
+  audioTracks: AudioTrackSummary[]
+  subtitleTracks: SubtitleTrackSummary[]
+  chapters: ChapterSummary[]
+  /** File-level metadata such as `title`, `artist` or `creation_time`. */
+  tags: Record<string, string>
+}
+
+function toNumber(value: string | number | undefined): number | undefined {
+  if (value === undefined || value === '') return undefined
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : undefined
+}
+
+function kbits(value: string | undefined): number | undefined {
+  const bits = toNumber(value)
+  return bits === undefined ? undefined : Math.round(bits / 1000)
+}
+
+/**
+ * Turns FFprobe's report into plain numbers and named tracks: what an app
+ * usually needs from {@link MediaInformation}, without parsing its strings.
+ */
+export function summarizeMedia(information: MediaInformation): MediaSummary {
+  const { format, streams = [], chapters = [] } = information
+  const video = getVideoStream(information)
+  const size = video ? getDisplaySize(video) : undefined
+  const duration = getMediaDuration(information)
+  const ofType = (type: string) =>
+    streams.filter((stream) => stream.codec_type === type)
+
+  return {
+    container: format?.format_name,
+    durationMs:
+      duration === undefined ? undefined : Math.round(duration * 1000),
+    sizeBytes: toNumber(format?.size),
+    bitrateKbits: kbits(format?.bit_rate),
+    video: video && {
+      codec: video.codec_name,
+      profile: video.profile,
+      width: size?.width,
+      height: size?.height,
+      rotation: getRotation(video),
+      frameRate: getFrameRate(video),
+      bitrateKbits: kbits(video.bit_rate),
+      pixelFormat: video.pix_fmt,
+      hdr: ['smpte2084', 'arib-std-b67'].includes(video.color_transfer ?? ''),
+    },
+    audioTracks: ofType('audio').map((stream) => ({
+      codec: stream.codec_name,
+      sampleRate: toNumber(stream.sample_rate),
+      channels: stream.channels,
+      channelLayout: stream.channel_layout,
+      bitrateKbits: kbits(stream.bit_rate),
+      language: stream.tags?.language,
+      title: stream.tags?.title,
+    })),
+    subtitleTracks: ofType('subtitle').map((stream) => ({
+      codec: stream.codec_name,
+      language: stream.tags?.language,
+      title: stream.tags?.title,
+    })),
+    chapters: chapters.map((chapter) => ({
+      startMs: Math.round((toNumber(chapter.start_time) ?? 0) * 1000),
+      endMs: Math.round((toNumber(chapter.end_time) ?? 0) * 1000),
+      title: chapter.tags?.title,
+    })),
+    tags: format?.tags ?? {},
+  }
+}
