@@ -177,7 +177,8 @@ fi
 # So libwebp is built twice: the first build lists its symbols, then every one is
 # renamed to munim_* in the sources for the second. FFmpeg gets the same renames
 # through a header of #defines, which isn't enough for libwebp itself because it
-# has macros that share a function's name. On Android the version script hides
+# has macros that share a function's name; it needs the header too, for the names
+# its macros put together with ##. On Android the version script hides
 # the symbols already.
 WEBP_PREFIX_HEADER="$PREFIX/include/munim_webp_prefix.h"
 if [ ! -f "$PREFIX/lib/libwebpmux.a" ]; then
@@ -201,8 +202,8 @@ if [ ! -f "$PREFIX/lib/libwebpmux.a" ]; then
     ' "$WEBP_PREFIX_HEADER" {} +
     for dir in sharpyuv src; do
       make -C "$dir" clean
-      make -C "$dir" -j"$JOBS"
-      make -C "$dir" install
+      make -C "$dir" -j"$JOBS" CFLAGS="$CFLAGS -include $WEBP_PREFIX_HEADER"
+      make -C "$dir" install CFLAGS="$CFLAGS -include $WEBP_PREFIX_HEADER"
     done
   ) > "$WORKSPACE/build/libwebp-$SLICE.log" 2>&1
 fi
