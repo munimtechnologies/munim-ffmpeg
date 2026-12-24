@@ -83,7 +83,8 @@
   "overrides": {
     "xcode": {
       "uuid": "^11.1.1"
-    }
+    },
+    "minimatch": "^11.0.22"
   },
   "repository": {
     "type": "git",
@@ -108,23 +109,23 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@semantic-release/changelog": "^7.0.0",
-    "@semantic-release/git": "^11.0.1",
+    "@semantic-release/changelog": "^8.0.0",
+    "@semantic-release/git": "^12.0.0",
     "@types/node": "^24.19.2",
-    "@types/react": "^19.3.0",
-    "conventional-changelog-conventionalcommits": "^9.3.1",
-    "eslint": "^10.15.0",
-    "eslint-config-prettier": "^10.1.8",
+    "@types/react": "^19.3.4",
+    "conventional-changelog-conventionalcommits": "^10.4.3",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-prettier": "^5.5.7",
-    "globals": "^17.14.0",
+    "globals": "^17.15.1",
     "nitrogen": "0.37.2",
-    "prettier": "^3.10.1",
-    "react": "19.3.1",
-    "react-native": "0.88.1",
+    "prettier": "^3.10.3",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
     "react-native-nitro-modules": "0.37.2",
-    "semantic-release": "^25.0.9",
+    "semantic-release": "^26.0.3",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.72.2"
+    "typescript-eslint": "^8.77.0"
   },
   "peerDependencies": {
     "react": "*",
