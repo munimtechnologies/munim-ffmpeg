@@ -12,7 +12,7 @@ TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/$HOST_TAG"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE="${FFMPEG_WORKSPACE:-$HOME/.munim-ffmpeg-build}"
-SOURCE="$WORKSPACE/ffmpeg-${FFMPEG_VERSION:-9.0.2}"
+SOURCE="$WORKSPACE/ffmpeg-${FFMPEG_VERSION:-9.1}"
 PREFIX="$WORKSPACE/out/android-$ABI"
 BUILD="$WORKSPACE/build/android-$ABI"
 WORK="$WORKSPACE/build/fftools-$ABI"
@@ -105,7 +105,7 @@ rm -f "$PREFIX"/lib/libmunimff*.so
   -L"$PREFIX/lib" -Wl,--start-group $FFMPEG_LIBS -Wl,--end-group \
   -lc++_shared -lm -lz -llog -landroid \
   -Wl,-Bsymbolic -Wl,--gc-sections -Wl,--exclude-libs,ALL \
-  -Wl,--version-script="$WORK/exports.map" \
+  -Wl,--version-script="$WORK/exports.map" -Wl,-Map="$WORK/link.map" \
   -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384
 
 # 16 KB page sizes (required for Play from 2027-02-01 on 64-bit ABIs): every
@@ -116,5 +116,15 @@ rm -f "$PREFIX"/lib/libmunimff*.so
 # Gradle strips native libraries when it packages an app anyway; doing it here
 # keeps the local symbol table (over half the file) out of the download.
 "$STRIP" --strip-unneeded "$PREFIX/lib/libmunimffmpeg.so"
+
+# What each static library adds to the .so after unused sections are dropped, so
+# the cost of a dependency can be read off a build log.
+perl -ne '
+  # Address 0 is debug info, which strip removes below.
+  next if /^\s*0\s/ || /\(\.bss/;
+  next unless m{^\s*[0-9a-f]+\s+[0-9a-f]+\s+([0-9a-f]+)\s+\d+\s+\S*?([^/\s]+)\.a\(};
+  $size{$2} += hex $1;
+  END { printf "    %-16s %6.2f MB\n", $_, $size{$_} / 1048576 for sort { $size{$b} <=> $size{$a} } keys %size }
+' "$WORK/link.map" | tee "$WORKSPACE/build/size-$ABI.log"
 
 echo "  built libmunimffmpeg.so ($(du -h "$PREFIX/lib/libmunimffmpeg.so" | cut -f1))"

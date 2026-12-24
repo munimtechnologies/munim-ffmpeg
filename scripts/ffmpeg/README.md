@@ -50,16 +50,28 @@ slice in parallel — Android on Linux runners, iOS on macOS — then runs
 pull requests that touch this directory, and by hand from the Actions tab with
 two inputs:
 
-- `ffmpeg_version` — the release to build (default `9.0.2`).
+- `ffmpeg_version` — the release to build (default `9.1`).
 - `release_tag` — if set, the bundle and `build-info.txt` are attached to that
   GitHub release with `--clobber`.
 
 Every run uploads a `munim-ffmpeg-binaries` artifact containing the archive,
-its checksum, `build-info.txt`, and the matching `scripts/binaries.json`. To
-release from a CI build rather than a local one, download that artifact, place
-the archive in `dist-binaries/`, commit its `scripts/binaries.json`, and run
-`npm run release:local` — the checksum in the manifest has to be the checksum
-of the archive that ends up on the release, so never mix the two.
+its checksum, `build-info.txt`, and the matching `scripts/binaries.json`, and
+keeps it for a week. To release from a CI build rather than a local one:
+
+```bash
+gh run download <run-id> -n munim-ffmpeg-binaries -D /tmp/bundle
+mkdir -p dist-binaries
+cp /tmp/bundle/dist-binaries/* dist-binaries/
+cp /tmp/bundle/scripts/binaries.json scripts/binaries.json
+shasum -a 256 dist-binaries/munim-ffmpeg-binaries.tar.gz   # must match binaries.json
+npm run release:local
+```
+
+Leave `scripts/binaries.json` uncommitted: semantic-release commits it together
+with the version bump, so `main` never pairs a checksum with the previous
+release's archive, which would fail every install from it. The checksum in the
+manifest has to be the checksum of the archive that ends up on the release, so
+never mix files from two runs, and don't run `binaries:package` in between.
 
 `build-info.txt` records, per slice, the exact `configure` line and FFmpeg's
 own summary of enabled libraries, encoders, decoders, muxers, demuxers,
@@ -67,14 +79,14 @@ filters and protocols.
 
 ## What ships
 
-|                    | iOS                                                                              | Android                                                                                                      |
-| ------------------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Architectures      | arm64 device, arm64 + x86_64 simulator                                           | arm64-v8a, armeabi-v7a, x86_64                                                                               |
-| Hardware codecs    | VideoToolbox, AudioToolbox                                                       | MediaCodec                                                                                                   |
-| TLS                | SecureTransport                                                                  | mbedTLS                                                                                                      |
-| External libraries | LAME, Opus, libvpx, dav1d, libaom, openh264, FreeType, FriBidi, HarfBuzz, libass | LAME, Opus, libvpx, dav1d, libaom, openh264, mbedTLS, FreeType, FriBidi, HarfBuzz, expat, fontconfig, libass |
-| Ships as           | `MunimFFmpeg.xcframework` (one static library per platform slice)                | `libmunimffmpeg.so` per ABI                                                                                  |
-| Subtitle fonts     | Core Text                                                                        | fontconfig over `/system/fonts` (fonts.conf written at runtime)                                              |
+|                    | iOS                                                                                                | Android                                                                                                                        |
+| ------------------ | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Architectures      | arm64 device, arm64 + x86_64 simulator                                                             | arm64-v8a, armeabi-v7a, x86_64                                                                                                 |
+| Hardware codecs    | VideoToolbox, AudioToolbox                                                                         | MediaCodec                                                                                                                     |
+| TLS                | SecureTransport                                                                                    | mbedTLS                                                                                                                        |
+| External libraries | LAME, Opus, libvpx, dav1d, libaom, SVT-AV1, libwebp, openh264, FreeType, FriBidi, HarfBuzz, libass | LAME, Opus, libvpx, dav1d, libaom, SVT-AV1, libwebp, openh264, mbedTLS, FreeType, FriBidi, HarfBuzz, expat, fontconfig, libass |
+| Ships as           | `MunimFFmpeg.xcframework` (one static library per platform slice)                                  | `libmunimffmpeg.so` per ABI                                                                                                    |
+| Subtitle fonts     | Core Text                                                                                          | fontconfig over `/system/fonts` (fonts.conf written at runtime)                                                                |
 
 No x264, x265, xvid or vid.stab: the package stays LGPL. H.264 and HEVC come
 from the platform's hardware encoder, with openh264 (BSD) as a software H.264
@@ -83,6 +95,11 @@ fallback for environments where hardware encoding is unavailable.
 AV1 is split: dav1d decodes (faster than libaom's decoder) and libaom encodes,
 which is what makes AVIF images writable. libaom is built encoder-only and
 FFmpeg's `libaom_av1` decoder is disabled so nothing is linked twice.
+
+SVT-AV1 is a second, much faster AV1 encoder for video. It is built with its
+own `MOBILE_BUILD` option, which leaves out what only slow or 10-bit encodes
+use (libaom still does those), and only for 64-bit targets, the only ones it
+supports. libwebp adds the WebP encoders; FFmpeg decodes WebP itself.
 
 ## Why fftools rather than a wrapper library
 
@@ -134,6 +151,16 @@ do not have to be rediscovered.
   and both tools share one `cmdutils`. The link line comes from
   `pkg-config --static` over FFmpeg's `.pc` files, and a version script
   exports only `JNI_OnLoad` and the `Java_*` entry points.
+- **libwebp on iOS**: apps often link a libwebp of their own (the `libwebp` pod
+  behind `expo-image`), and a static library can't hide its symbols. So
+  `build-ios.sh` builds it twice, the second time with every symbol renamed to
+  `munim_*` through a generated header that FFmpeg is compiled with too.
+  `check-ios-link.sh` fails on any that is left. The Android version script
+  already hides everything.
+- **SVT-AV1**: link-time optimisation is on by default with Clang and would put
+  bitcode in the archive, so it is turned off.
+- **mbedTLS** stays on the 3.6 LTS line: FFmpeg 9.1 includes `ctr_drbg.h` and
+  `entropy.h`, which 4.x no longer has.
 - **libaom on iOS**: ships toolchains for the device and the x86_64 simulator
   only, so `build-ios.sh` writes its own for all three slices; SVE is disabled
   because Apple's clang rejects the flags.
@@ -145,6 +172,9 @@ do not have to be rediscovered.
 - **openh264** is C++, so FFmpeg needs `--extra-libs=-lc++_shared` on Android
   and `-lc++` on iOS, plus `--pkg-config-flags=--static` to pick up the
   dependency from its `.pc` file.
+
+`build-android-fftools.sh` prints how much each library adds to the finished
+`.so`, so the cost of a new one can be read from the build log.
 
 ## Testing a build
 
@@ -168,8 +198,8 @@ Two environments cannot validate everything:
 ## Upgrading FFmpeg
 
 ```bash
-FFMPEG_VERSION=9.1 npm run binaries:build
-FFMPEG_VERSION=9.1 npm run binaries:package
+FFMPEG_VERSION=<version> npm run binaries:build
+FFMPEG_VERSION=<version> npm run binaries:package
 ```
 
 Then re-check `fftools-hooks.sh`: the four hooks above are the only places

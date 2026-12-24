@@ -18,7 +18,7 @@ TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/$HOST_TAG"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE="${FFMPEG_WORKSPACE:-$HOME/.munim-ffmpeg-build}"
-SOURCE="$WORKSPACE/ffmpeg-${FFMPEG_VERSION:-9.0.2}"
+SOURCE="$WORKSPACE/ffmpeg-${FFMPEG_VERSION:-9.1}"
 DEPS="$WORKSPACE/deps"
 PREFIX="$WORKSPACE/out/android-$ABI"
 BUILD="$WORKSPACE/build/android-$ABI"
@@ -120,8 +120,8 @@ fi
 
 if [ ! -f "$PREFIX/lib/libdav1d.a" ]; then
   echo "  dav1d"
-  fetch "https://downloads.videolan.org/pub/videolan/dav1d/1.5.4/dav1d-1.5.4.tar.xz" dav1d-1.5.4.tar.xz
-  unpack dav1d-1.5.4.tar.xz "dav1d-$ABI"
+  fetch "https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz" dav1d-1.5.5.tar.xz
+  unpack dav1d-1.5.5.tar.xz "dav1d-$ABI"
   (
     cd "$DEPS/dav1d-$ABI"
     case "$ABI" in
@@ -167,6 +167,53 @@ if [ ! -f "$PREFIX/lib/libaom.a" ]; then
       -DENABLE_EXAMPLES=0 -DENABLE_TESTS=0 -DENABLE_TOOLS=0 -DENABLE_DOCS=0
     cmake --build build -j"$JOBS" && cmake --install build
   ) > "$WORKSPACE/build/libaom-$ABI.log" 2>&1
+fi
+
+# WebP and animated WebP encoding (BSD). FFmpeg decodes WebP natively, so only
+# the encoder and the animation muxer are needed. autotools rather than CMake:
+# the CMake build adds the NDK's cpufeatures as a separate archive that
+# libwebp.pc doesn't mention.
+if [ ! -f "$PREFIX/lib/libwebpmux.a" ]; then
+  echo "  libwebp"
+  fetch "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz" libwebp-1.6.0.tar.gz
+  unpack libwebp-1.6.0.tar.gz "libwebp-$ABI"
+  (
+    cd "$DEPS/libwebp-$ABI"
+    ./configure --host="$HOST" --prefix="$PREFIX" --disable-shared --enable-static \
+      --enable-libwebpmux --disable-libwebpdemux --disable-libwebpdecoder
+    # Libraries only, not the cwebp/dwebp tools or their man pages.
+    for dir in sharpyuv src; do
+      make -C "$dir" -j"$JOBS" && make -C "$dir" install
+    done
+  ) > "$WORKSPACE/build/libwebp-$ABI.log" 2>&1
+fi
+
+# SVT-AV1 (BSD) encodes AV1 video several times faster than libaom. Its mobile
+# configuration drops what a phone encode doesn't use (presets below 6, 10-bit,
+# lossless, film grain) for a fraction of the size; libaom still covers those.
+# SVE and AVX-512 kernels are left out: phones and emulators rarely expose them.
+# It doesn't support 32-bit CPUs, so armeabi-v7a has libaom only. LTO is off so
+# the archive holds machine code rather than bitcode.
+SVTAV1=()
+if [ "$ABI" != "armeabi-v7a" ]; then
+  SVTAV1=(--enable-libsvtav1)
+  if [ ! -f "$PREFIX/lib/libSvtAv1Enc.a" ]; then
+    echo "  SVT-AV1"
+    fetch "https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v4.3.0/SVT-AV1-v4.3.0.tar.gz" svt-av1-4.3.0.tar.gz
+    unpack svt-av1-4.3.0.tar.gz "svt-av1-$ABI"
+    (
+      cd "$DEPS/svt-av1-$ABI"
+      cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+        -DANDROID_ABI="$ABI" -DANDROID_PLATFORM="android-$API" \
+        -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_C_FLAGS="-ffunction-sections -fdata-sections" \
+        -DBUILD_SHARED_LIBS=OFF -DBUILD_APPS=OFF -DBUILD_TESTING=OFF -DEXCLUDE_HASH=ON \
+        -DSVT_AV1_LTO=OFF \
+        -DMOBILE_BUILD=ON -DENABLE_SVE=OFF -DENABLE_SVE2=OFF -DENABLE_AVX512=OFF
+      # Its CMake finds the NDK's llvm-ar but then calls it by bare name.
+      PATH="$TOOLCHAIN/bin:$PATH" cmake --build build -j"$JOBS" && cmake --install build
+    ) > "$WORKSPACE/build/svt-av1-$ABI.log" 2>&1
+  fi
 fi
 
 if [ ! -f "$PREFIX/lib/libopenh264.a" ]; then
@@ -246,8 +293,8 @@ fi
 
 if [ ! -f "$PREFIX/lib/libharfbuzz.a" ]; then
   echo "  HarfBuzz"
-  fetch "https://github.com/harfbuzz/harfbuzz/releases/download/15.1.0/harfbuzz-15.1.0.tar.xz" harfbuzz-15.1.0.tar.xz
-  unpack harfbuzz-15.1.0.tar.xz "harfbuzz-$ABI"
+  fetch "https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz" harfbuzz-15.2.0.tar.xz
+  unpack harfbuzz-15.2.0.tar.xz "harfbuzz-$ABI"
   (
     cd "$DEPS/harfbuzz-$ABI"
     case "$ABI" in
@@ -283,8 +330,8 @@ fi
 
 if [ ! -f "$PREFIX/lib/libexpat.a" ]; then
   echo "  expat"
-  fetch "https://github.com/libexpat/libexpat/releases/download/R_2_10_0/expat-2.10.0.tar.xz" expat-2.10.0.tar.xz
-  unpack expat-2.10.0.tar.xz "expat-$ABI"
+  fetch "https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.xz" expat-2.11.0.tar.xz
+  unpack expat-2.11.0.tar.xz "expat-$ABI"
   (
     cd "$DEPS/expat-$ABI"
     cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
@@ -298,8 +345,8 @@ fi
 
 if [ ! -f "$PREFIX/lib/libfontconfig.a" ]; then
   echo "  fontconfig"
-  fetch "https://gitlab.freedesktop.org/api/v4/projects/890/packages/generic/fontconfig/2.18.3/fontconfig-2.18.3.tar.xz" fontconfig-2.18.3.tar.xz
-  unpack fontconfig-2.18.3.tar.xz "fontconfig-$ABI"
+  fetch "https://gitlab.freedesktop.org/api/v4/projects/890/packages/generic/fontconfig/2.18.4/fontconfig-2.18.4.tar.xz" fontconfig-2.18.4.tar.xz
+  unpack fontconfig-2.18.4.tar.xz "fontconfig-$ABI"
   (
     cd "$DEPS/fontconfig-$ABI"
     case "$ABI" in
@@ -349,8 +396,8 @@ fi
 
 if [ ! -f "$PREFIX/lib/libmbedtls.a" ]; then
   echo "  mbedTLS"
-  fetch "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2" mbedtls-3.6.7.tar.bz2
-  unpack mbedtls-3.6.7.tar.bz2 "mbedtls-$ABI"
+  fetch "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2" mbedtls-3.6.8.tar.bz2
+  unpack mbedtls-3.6.8.tar.bz2 "mbedtls-$ABI"
   (
     cd "$DEPS/mbedtls-$ABI"
     cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
@@ -384,6 +431,7 @@ rm -rf "$BUILD"; mkdir -p "$BUILD"; cd "$BUILD"
   --enable-jni --enable-mediacodec \
   --enable-zlib --enable-libmp3lame --enable-libopus --enable-libvpx \
   --enable-libdav1d --enable-libaom --disable-decoder=libaom_av1 \
+  --enable-libwebp ${SVTAV1[@]+"${SVTAV1[@]}"} \
   --enable-libopenh264 --enable-mbedtls --enable-version3 \
   --enable-libass --enable-libfreetype --enable-libfribidi --enable-libharfbuzz \
   --enable-libfontconfig \
