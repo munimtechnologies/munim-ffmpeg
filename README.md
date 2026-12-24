@@ -55,7 +55,7 @@
 
 ## Introduction
 
-**munim-ffmpeg** provides fast, typed FFmpeg and FFprobe access for Expo and React Native. It executes argument arrays (or FFmpegKit-style command strings) directly through native FFmpeg libraries, streams batched logs and encoding statistics to JavaScript, returns structured session results, inspects media with FFprobe, compresses video with the platform's hardware encoder, and cancels, pauses or resumes individual sessions.
+**munim-ffmpeg** provides fast, typed FFmpeg and FFprobe access for Expo and React Native. It executes argument arrays (or FFmpegKit-style command strings) directly through native FFmpeg libraries, streams batched logs and encoding statistics to JavaScript, returns structured session results, inspects media with FFprobe, compresses, trims, joins and edits video with the platform's hardware encoder, and cancels, pauses or resumes individual sessions.
 
 **Built with React Native Nitro Modules.** One TypeScript specification generates the C++, Swift, and Kotlin bindings used by the package.
 
@@ -94,7 +94,7 @@
 ### FFmpeg execution
 
 - 🎬 **Argument-array commands:** FFmpeg's own CLI code paths, without shell parsing or quoting
-- 🆕 **FFmpeg 9.0.2:** The current upstream release, identical on both platforms
+- 🆕 **FFmpeg 9.1:** The current upstream release, identical on both platforms
 - ⚡ **Asynchronous sessions:** Keep the React Native thread responsive during native work
 - 📝 **Live logs:** Receive FFmpeg output as it is produced
 - 📈 **Encoding statistics:** Track time, size, bitrate, speed, frames, FPS, and quality
@@ -108,10 +108,17 @@
 ### FFprobe and media inspection
 
 - 🗜️ **`compressVideo()`:** Hardware encoding by default (VideoToolbox decode and encode on iOS, MediaCodec on Android) with automatic software fallback, aspect-correct downscaling, rotation handling, and progress as a fraction
-- 🖼️ **`createThumbnail()`:** Grab a frame as a scaled JPEG or PNG, like `expo-video-thumbnails`, for any format FFmpeg reads
+- ✂️ **`trimVideo()` and `concatVideos()`:** Cut and join losslessly in an instant when the formats allow it, or re-encode for frame-exact cuts and mixed clips
+- 🎛️ **`editVideo()`:** Crop, rotate, flip, change speed and volume, add a watermark, text and burned-in subtitles, all in one encode
+- 🎵 **`extractAudio()`, `addAudio()`, `getWaveform()`:** Save a soundtrack, replace or mix one, and get peak and RMS levels for drawing a waveform
+- 🎞️ **`createAnimatedImage()`:** GIFs with a palette made for the clip, animated WebP, or APNG
+- 🖼️ **`createThumbnail()`, `createThumbnails()`, `createThumbnailStrip()`:** One frame, several files for a trimming timeline, or a sprite sheet, as JPEG, PNG, WebP or AVIF
+- 📡 **`createHls()`:** Package a video for HTTP Live Streaming, with one or several quality levels
+- ⏱️ **Progress with time left:** `fraction` and `etaMs` in every helper, and `trackProgress()` for your own commands
 - 📂 **Android `content://` URIs:** Inputs from the photo picker, Storage Access Framework or MediaStore are read through their file descriptor without copying; outputs are written back after the run
 - 🔎 **FFprobe execution:** Run custom probing commands with the same typed session result
 - 🧾 **Parsed media information:** Inspect format, streams, chapters, codecs, duration, and metadata as JSON
+- 📋 **`getMediaSummary()`:** The same report as numbers and named tracks: duration, displayed size, frame rate, HDR, audio and subtitle tracks, chapters
 - ✅ **Structured completion:** Read return code, state, duration, output, cancellation state, and failure details
 
 ### React Native integration
@@ -122,36 +129,43 @@
 - 🧪 **Capability discovery:** Ask the bundled build which encoders, decoders, muxers, demuxers, filters, and protocols it actually has
 - 💬 **Subtitle burn-in:** libass renders ASS/SSA and SRT subtitles — styling, positioning, outlines, shadows, and proper Arabic/Urdu shaping via HarfBuzz and FriBidi
 - 📎 **Soft subtitle embedding:** Mux SRT/ASS tracks into MKV or MP4 so players can toggle them without re-encoding the video
-- 🖼️ **AVIF and AV1:** libaom encodes AV1 video and AVIF stills, dav1d decodes them
+- 🖼️ **AVIF, AV1 and WebP:** SVT-AV1 and libaom encode AV1 video, libaom AVIF stills, dav1d decodes them; libwebp writes still and animated WebP
 - 📦 **One native library per platform:** a single `libmunimffmpeg.so` per Android ABI and one static library in the iOS xcframework, so nothing else has to be linked, loaded, or packaged
 - 🎯 **TypeScript:** Complete public callback and result types
 - 🗂️ **16 KB Android pages:** Both native libraries (`libmunimffmpeg.so` and the Nitro bridge) are linked with 16 KB `LOAD` alignment, as Google Play requires for 64-bit apps from 1 February 2027
 
 ## Platform support matrix
 
-| Capability                   | iOS          | Android    | Notes                                                                                                                                                                                               |
-| ---------------------------- | ------------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| FFmpeg argument execution    | ✅           | ✅         | Commands run asynchronously through the native compatibility library.                                                                                                                               |
-| FFprobe argument execution   | ✅           | ✅         | Custom FFprobe arguments return `FFmpegSessionResult`.                                                                                                                                              |
-| Parsed media information     | ✅           | ✅         | `getMediaInformation()` returns typed, parsed FFprobe JSON.                                                                                                                                         |
-| Log callback                 | ✅           | ✅         | Logs are delivered while a session is active, batched every 100 ms by default; `setLogBatchInterval(0)` delivers each message on its own.                                                           |
-| Encoding-statistics callback | ✅           | ✅         | Available for FFmpeg execution.                                                                                                                                                                     |
-| Immediate session ID         | ✅           | ✅         | `onSessionCreated` fires after the native session is created.                                                                                                                                       |
-| Cancel one session           | ✅           | ✅         | Pass the ID from `onSessionCreated`. Only that session is cancelled: a queued one never starts, a running one stops, and the rest of the queue carries on. Works for FFprobe sessions too.          |
-| Cancel all FFmpeg sessions   | ✅           | ✅         | Use `cancelAll()` or call `cancel()` without an ID.                                                                                                                                                 |
-| Pause and resume a session   | ✅           | ✅         | `pause()` / `resume()` with an `execute` session ID, running or queued. FFprobe sessions cannot be paused.                                                                                          |
-| Session state                | ✅           | ✅         | `getSessionState()` reports `queued`, `running`, `paused`, `completed`, `failed`, or `cancelled`.                                                                                                   |
-| Expo Go                      | ❌           | ❌         | A native development build is required.                                                                                                                                                             |
-| Capability discovery         | ✅           | ✅         | `listEncoders()`, `listDecoders()`, `listMuxers()`, `listDemuxers()`, `listFilters()`, `listProtocols()`, and `pickEncoder()` report what the bundled build supports.                               |
-| Subtitle burn-in             | ✅           | ✅         | libass with system fonts: Core Text on iOS, fontconfig over `/system/fonts` on Android.                                                                                                             |
-| H.264 encoding               | VideoToolbox | MediaCodec | Hardware on both, `libopenh264` as the software fallback; use `pickEncoder(['h264_videotoolbox', 'h264_mediacodec', 'libopenh264'])` instead of hard-coding an encoder.                             |
-| Remote HTTP(S) inputs        | ✅           | ✅         | iOS links SecureTransport, Android links mbedTLS. Remote server behaviour still varies; prefer local files for predictable app workflows.                                                           |
-| Soft subtitle embedding      | ✅           | ✅         | Mux SRT/ASS as toggleable tracks (MKV: `srt`/`ass`, MP4: `mov_text`).                                                                                                                               |
-| AVIF / AV1 encoding          | ✅           | ✅         | `libaom-av1` encodes (add `-still-picture 1 -f avif` for images); `libdav1d` decodes.                                                                                                               |
-| `compressVideo()`            | ✅           | ✅         | iOS: VideoToolbox decode + encode. Android: MediaCodec encode, software decode. Falls back to `libopenh264` when hardware fails or writes no frames (emulators). HEVC is hardware-only.             |
-| `createThumbnail()`          | ✅           | ✅         | JPEG or PNG, chosen by the output extension.                                                                                                                                                        |
-| Command strings              | ✅           | ✅         | `executeCommand()`, `probeCommand()`, `parseArguments()`, `formatArguments()`; pure JavaScript.                                                                                                     |
-| `content://` URIs            | ➖           | ✅         | Android only: inputs after `-i` (and FFprobe inputs) are read through their file descriptor; outputs are written to a temporary file and copied in after a successful run. iOS has no content URIs. |
+| Capability                                       | iOS          | Android     | Notes                                                                                                                                                                                                      |
+| ------------------------------------------------ | ------------ | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FFmpeg argument execution                        | ✅           | ✅          | Commands run asynchronously through the native compatibility library.                                                                                                                                      |
+| FFprobe argument execution                       | ✅           | ✅          | Custom FFprobe arguments return `FFmpegSessionResult`.                                                                                                                                                     |
+| Parsed media information                         | ✅           | ✅          | `getMediaInformation()` returns typed, parsed FFprobe JSON.                                                                                                                                                |
+| Log callback                                     | ✅           | ✅          | Logs are delivered while a session is active, batched every 100 ms by default; `setLogBatchInterval(0)` delivers each message on its own.                                                                  |
+| Encoding-statistics callback                     | ✅           | ✅          | Available for FFmpeg execution.                                                                                                                                                                            |
+| Immediate session ID                             | ✅           | ✅          | `onSessionCreated` fires after the native session is created.                                                                                                                                              |
+| Cancel one session                               | ✅           | ✅          | Pass the ID from `onSessionCreated`. Only that session is cancelled: a queued one never starts, a running one stops, and the rest of the queue carries on. Works for FFprobe sessions too.                 |
+| Cancel all FFmpeg sessions                       | ✅           | ✅          | Use `cancelAll()` or call `cancel()` without an ID.                                                                                                                                                        |
+| Pause and resume a session                       | ✅           | ✅          | `pause()` / `resume()` with an `execute` session ID, running or queued. FFprobe sessions cannot be paused.                                                                                                 |
+| Session state                                    | ✅           | ✅          | `getSessionState()` reports `queued`, `running`, `paused`, `completed`, `failed`, or `cancelled`.                                                                                                          |
+| Expo Go                                          | ❌           | ❌          | A native development build is required.                                                                                                                                                                    |
+| Capability discovery                             | ✅           | ✅          | `listEncoders()`, `listDecoders()`, `listMuxers()`, `listDemuxers()`, `listFilters()`, `listProtocols()`, and `pickEncoder()` report what the bundled build supports.                                      |
+| Subtitle burn-in                                 | ✅           | ✅          | libass with system fonts: Core Text on iOS, fontconfig over `/system/fonts` on Android.                                                                                                                    |
+| H.264 encoding                                   | VideoToolbox | MediaCodec  | Hardware on both, `libopenh264` as the software fallback; use `pickEncoder(['h264_videotoolbox', 'h264_mediacodec', 'libopenh264'])` instead of hard-coding an encoder.                                    |
+| Remote HTTP(S) inputs                            | ✅           | ✅          | iOS links SecureTransport, Android links mbedTLS. Remote server behaviour still varies; prefer local files for predictable app workflows.                                                                  |
+| Soft subtitle embedding                          | ✅           | ✅          | Mux SRT/ASS as toggleable tracks (MKV: `srt`/`ass`, MP4: `mov_text`).                                                                                                                                      |
+| AVIF / AV1 encoding                              | ✅           | ✅          | `libsvtav1` or `libaom-av1` encodes (`libaom-av1 -still-picture 1 -f avif` for images); `libdav1d` decodes.                                                                                                |
+| `compressVideo()`                                | ✅           | ✅          | iOS: VideoToolbox decode + encode. Android: MediaCodec encode, software decode. Falls back to `libopenh264` when hardware fails or writes no frames (emulators). HEVC is hardware-only.                    |
+| `createThumbnail()`                              | ✅           | ✅          | JPEG, PNG, WebP or AVIF, chosen by the output extension.                                                                                                                                                   |
+| `editVideo()`, `trimVideo()`, `concatVideos()`   | ✅           | ✅          | Same encoders and fallback as `compressVideo()`. `trimVideo()` and `concatVideos()` copy without encoding where they can; lossless joining does not take Android `content://` clips, which are re-encoded. |
+| `addWatermark()`, `addText()`, `burnSubtitles()` | ✅           | ✅          | Text and subtitles are drawn by libass with the system fonts. Colour emoji are not supported by libass.                                                                                                    |
+| `extractAudio()`, `addAudio()`, `getWaveform()`  | ✅           | ✅          | AAC, MP3, Opus, FLAC, WAV, or a copy of the source track.                                                                                                                                                  |
+| `createAnimatedImage()`                          | ✅           | ✅          | GIF, animated WebP and APNG, chosen by the output extension.                                                                                                                                               |
+| `createThumbnails()`, `createThumbnailStrip()`   | ✅           | ✅          | Evenly spaced frames as separate files or one sprite sheet.                                                                                                                                                |
+| `createHls()`                                    | ✅           | ✅          | VOD playlists with MPEG-TS or fMP4 segments. The output has to be a directory path, not a `content://` URI.                                                                                                |
+| Fast AV1 encoding (`libsvtav1`)                  | ✅           | 64-bit only | SVT-AV1 has no 32-bit support, so `armeabi-v7a` encodes AV1 with `libaom-av1`. `av1_mediacodec` is tried first on Android phones that have an AV1 encoder.                                                 |
+| Command strings                                  | ✅           | ✅          | `executeCommand()`, `probeCommand()`, `parseArguments()`, `formatArguments()`; pure JavaScript.                                                                                                            |
+| `content://` URIs                                | ➖           | ✅          | Android only: inputs after `-i` (and FFprobe inputs) are read through their file descriptor; outputs are written to a temporary file and copied in after a successful run. iOS has no content URIs.        |
 
 Codec availability is determined by the native FFmpeg builds described in [Bundled FFmpeg builds](#bundled-ffmpeg-builds). Do not assume every FFmpeg codec or external library is present.
 
@@ -195,18 +209,18 @@ await execute([
 
 ## Bundled FFmpeg builds
 
-Both platforms run **FFmpeg 9.0.2**, built from [ffmpeg.org](https://www.ffmpeg.org/) by the scripts in [`scripts/ffmpeg/`](./scripts/ffmpeg). There is no FFmpegKit here: that project was retired in 2025 and pinned to FFmpeg 6.0.
+Both platforms run **FFmpeg 9.1**, built from [ffmpeg.org](https://www.ffmpeg.org/) by the scripts in [`scripts/ffmpeg/`](./scripts/ffmpeg). There is no FFmpegKit here: that project was retired in 2025 and pinned to FFmpeg 6.0.
 
 |                 | iOS                                                     | Android                         |
 | --------------- | ------------------------------------------------------- | ------------------------------- |
-| FFmpeg          | 9.0.2                                                   | 9.0.2                           |
+| FFmpeg          | 9.1                                                     | 9.1                             |
 | Architectures   | arm64 device, arm64 + x86_64 simulator                  | arm64-v8a, armeabi-v7a, x86_64  |
 | Hardware codecs | VideoToolbox, AudioToolbox                              | MediaCodec                      |
 | TLS             | SecureTransport                                         | mbedTLS                         |
 | Minimum         | iOS 15.1                                                | API 24, 16 KB pages             |
 | Ships as        | `MunimFFmpeg.xcframework`, one static library per slice | one `libmunimffmpeg.so` per ABI |
 
-Linked libraries, identical on both: **LAME** (MP3), **Opus**, **libvpx** (VP8/VP9), **dav1d** (AV1 decoding), **libaom** (AV1 and AVIF encoding), **openh264** (software H.264), **libass** with **FreeType**, **HarfBuzz**, and **FriBidi** (subtitle rendering and text shaping), plus everything FFmpeg builds natively. Android additionally links **fontconfig** and **expat** so libass can discover the system fonts; iOS uses Core Text for the same job.
+Linked libraries, identical on both: **LAME** (MP3), **Opus**, **libvpx** (VP8/VP9), **dav1d** (AV1 decoding), **libaom** (AV1 and AVIF encoding), **SVT-AV1** (fast AV1 encoding, not on `armeabi-v7a`), **libwebp** (WebP encoding), **openh264** (software H.264), **libass** with **FreeType**, **HarfBuzz**, and **FriBidi** (subtitle rendering and text shaping), plus everything FFmpeg builds natively. Android additionally links **fontconfig** and **expat** so libass can discover the system fonts; iOS uses Core Text for the same job.
 
 FFmpeg's own `ffmpeg` and `ffprobe` tools are compiled to run inside your app process, so the argument arrays you pass are handled by the real command-line code paths rather than a reimplementation.
 
@@ -225,6 +239,9 @@ H.264 and HEVC come from the platform's hardware encoder, which is faster and us
 | `aac_at`, `alac_at` (AudioToolbox)                                       | ✅  | ❌      |
 | `libopenh264` (H.264, software)                                          | ✅  | ✅      |
 | `libaom-av1` (AV1, software; AVIF stills)                                | ✅  | ✅      |
+| `libsvtav1` (AV1, software; 64-bit only)                                 | ✅  | ✅      |
+| `libwebp`, `libwebp_anim` (WebP stills and animations)                   | ✅  | ✅      |
+| `av1_mediacodec` (on phones with an AV1 encoder)                         | ❌  | ✅      |
 
 Resolve the name at runtime instead of branching on `Platform.OS`:
 
@@ -243,6 +260,8 @@ await execute(['-y', '-i', inputPath, '-c:v', h264, outputPath])
 ```
 
 Two things to know about hardware encoders: they want NV12 input on Android (`-pix_fmt nv12`) and planar YUV on iOS, and they reject very small frames — 176×144 is the smallest size that works everywhere.
+
+`libsvtav1` is built in its mobile configuration: 8-bit video, presets 6 and up, no lossless mode. For 10-bit or slower, smaller encodes use `libaom-av1`. On iOS, every libwebp symbol in the static library is renamed, so it cannot clash with the `libwebp` pod that image libraries such as `expo-image` bring in.
 
 Decoding is uniform: H.264, HEVC, VP8/VP9, AV1 (via dav1d, including AVIF images), MPEG-4, MP3, AAC, Vorbis, Opus, FLAC and the usual containers, on both platforms. Both link TLS, so `https://` inputs work.
 
@@ -658,7 +677,7 @@ function compressVideo(
   input: string,
   output: string,
   options?: {
-    codec?: 'h264' | 'hevc' // default 'h264'
+    codec?: 'h264' | 'hevc' | 'av1' // default 'h264'
     maxWidth?: number // fit inside the box, keep aspect ratio, never upscale
     maxHeight?: number
     videoBitrateKbits?: number // default: from the output size and frame rate
@@ -686,26 +705,357 @@ It probes the input first, so the picture is scaled to fit `maxWidth` × `maxHei
 
 If the hardware encoder fails, or "succeeds" without writing a frame (an Android emulator's MediaCodec does exactly that), the same command is retried with the software encoder. `onSessionCreated` fires for each attempt, so `cancel()` always reaches the one running. The result reports `encoder`, `hardware`, the output `width`/`height`, the bitrate, every attempt's return code, and the final `FFmpegSessionResult`.
 
-`TranscodeProgress` carries `fraction` (0–1, when the input's duration is known), `timeMs`, `sizeBytes`, `bitrateKbits`, `speed` and `fps`.
+AV1 is encoded in software (`libsvtav1`, or `libaom-av1` on 32-bit Android) except on Android phones with an AV1 encoder; expect it to be slower than hardware H.264 and to need less than half the bitrate.
 
-Throws a `MunimFfmpegError` whose `code` is `NO_VIDEO_STREAM`, `NO_ENCODER` (for example HEVC with `hardware: 'avoid'`, since the LGPL build has no software HEVC encoder), `CANCELLED`, or `FAILED` once every encoder has failed; `error.result` holds the last run.
+`TranscodeProgress` carries `fraction` (0–1, when the input's duration is known), `etaMs` (time left, from the speed so far), `timeMs`, `sizeBytes`, `bitrateKbits`, `speed` and `fps`.
+
+Throws a `MunimFfmpegError` whose `code` is `NO_VIDEO_STREAM`, `NO_AUDIO_STREAM` (audio helpers), `NO_ENCODER` (for example HEVC with `hardware: 'avoid'`, since the LGPL build has no software HEVC encoder), `CANCELLED`, or `FAILED` once every encoder has failed; `error.result` holds the last run.
+
+### `editVideo(input, output, options?)`
+
+Applies any combination of edits in one encode, so quality is lost once rather than at every step.
+
+```typescript
+function editVideo(
+  input: string,
+  output: string,
+  options?: CompressVideoOptions & {
+    startMs?: number // keep only this range
+    endMs?: number
+    crop?: { x: number; y: number; width: number; height: number } // displayed pixels
+    rotate?: 0 | 90 | 180 | 270 // clockwise, after the crop
+    flipHorizontal?: boolean
+    flipVertical?: boolean
+    speed?: number // 2 is twice as fast; audio keeps its pitch
+    volume?: number // 1 is unchanged
+    subtitles?: BurnedSubtitles
+    watermark?: Watermark
+    text?: TextOverlay | TextOverlay[]
+  }
+): Promise<EditVideoResult>
+```
+
+It takes every `compressVideo()` option too (`maxWidth`, `codec`, `videoBitrateKbits`, `hardware`, …) and picks encoders the same way. The edits run in the order listed: crop, rotate, flip, scale, subtitles, speed, watermark, text. `watermark` and `text` times are on the output's timeline; subtitles stay in time with the original video, even when it is trimmed. Returns what `compressVideo()` does plus `durationMs`. Throws a `RangeError` for a range or crop outside the video.
+
+| `Watermark`        |                                                                                                            |
+| ------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `image`            | Path of a PNG, WebP or JPEG; transparency is kept                                                          |
+| `position`         | `topLeft`, `top`, `topRight`, `left`, `center`, `right`, `bottomLeft`, `bottom` or `bottomRight` (default) |
+| `margin`           | Distance from the edges in output pixels, default 16                                                       |
+| `scale`            | Width as a fraction of the video's width, default 0.2                                                      |
+| `opacity`          | 0–1, default 1                                                                                             |
+| `startMs`, `endMs` | When it shows, default always                                                                              |
+
+| `TextOverlay`                           |                                                                                    |
+| --------------------------------------- | ---------------------------------------------------------------------------------- |
+| `text`                                  | `\n` starts a new line; right-to-left and shaped scripts work, colour emoji do not |
+| `position`, `margin`                    | As above, default `bottom` and 24                                                  |
+| `fontSize`                              | In output pixels, default 5% of the video's height                                 |
+| `fontName`, `bold`, `italic`            | A font installed on the device; default the system sans-serif                      |
+| `color`, `outlineColor`, `outlineWidth` | `#RRGGBB` or `#RRGGBBAA`; default white with a thin black outline                  |
+| `backgroundColor`                       | Draws a box behind the text instead of the outline                                 |
+| `startMs`, `endMs`                      | When it shows, default always                                                      |
+
+| `BurnedSubtitles` |                                                                                  |
+| ----------------- | -------------------------------------------------------------------------------- |
+| `path`            | An SRT, ASS/SSA or WebVTT file, or a video with a text subtitle track            |
+| `streamIndex`     | Which subtitle track, default 0                                                  |
+| `style`           | ASS style overrides, for example `{ Fontsize: 28, PrimaryColour: '&H00FFFF00' }` |
+| `fontsDirectory`  | A directory of fonts to use as well as the system's                              |
+
+### `addWatermark()`, `addText()` and `burnSubtitles()`
+
+`editVideo()` with a single edit:
+
+```typescript
+function addWatermark(
+  input: string,
+  watermark: Watermark,
+  output: string,
+  options?: CompressVideoOptions
+): Promise<EditVideoResult>
+function addText(
+  input: string,
+  text: TextOverlay | TextOverlay[],
+  output: string,
+  options?: CompressVideoOptions
+): Promise<EditVideoResult>
+function burnSubtitles(
+  input: string,
+  subtitles: string | BurnedSubtitles,
+  output: string,
+  options?: CompressVideoOptions
+): Promise<EditVideoResult>
+```
+
+### `trimVideo(input, output, options)`
+
+```typescript
+function trimVideo(
+  input: string,
+  output: string,
+  options: {
+    startMs?: number // default 0
+    endMs?: number // default: the end
+    mode?: 'copy' | 'accurate' // default 'copy'
+    // …and the encoding options of compressVideo(), used by 'accurate'
+  }
+): Promise<TrimVideoResult>
+```
+
+`copy` cuts without re-encoding: instant and lossless, but a cut can only start on a keyframe, so it may begin up to a few seconds early. `accurate` re-encodes and starts on the exact frame.
+
+### `concatVideos(inputs, output, options?)`
+
+```typescript
+function concatVideos(
+  inputs: string[],
+  output: string,
+  options?: {
+    mode?: 'auto' | 'copy' | 'reencode' // default 'auto'
+    width?: number // when re-encoding; default the first clip's size
+    height?: number
+    audio?: 'aac' | 'none'
+    // …and the other encoding options of compressVideo()
+  }
+): Promise<ConcatVideosResult>
+```
+
+`auto` joins losslessly when every clip has the same codecs, size, rotation and audio format, and re-encodes otherwise: clips are fitted into the output size with black bars, brought to one frame rate, and clips without sound become silence. The result's `mode` says which happened. Android `content://` clips are always re-encoded.
+
+### `extractAudio(input, output, options?)`
+
+```typescript
+function extractAudio(
+  input: string,
+  output: string, // .m4a, .mp3, .opus / .ogg, .flac or .wav
+  options?: {
+    codec?: 'aac' | 'mp3' | 'opus' | 'flac' | 'wav' | 'copy' // default: from the extension
+    trackIndex?: number // default 0
+    startMs?: number
+    endMs?: number
+    bitrateKbits?: number // default 128
+    sampleRate?: number
+    channels?: number
+    // …onProgress, onLog, onSessionCreated
+  }
+): Promise<ExtractAudioResult>
+```
+
+Throws `NO_AUDIO_STREAM` when there is no such track.
+
+### `addAudio(input, audio, output, options?)`
+
+```typescript
+function addAudio(
+  input: string, // the video
+  audio: string,
+  output: string,
+  options?: {
+    mode?: 'replace' | 'mix' // default 'replace'
+    volume?: number // of the added audio, default 1
+    originalVolume?: number // of the video's own sound with 'mix', default 1
+    loop?: boolean // repeat the audio until the video ends, default false
+    audioBitrateKbits?: number
+    faststart?: boolean
+  }
+): Promise<AddAudioResult>
+```
+
+The picture is copied, not re-encoded, and the result is as long as the video.
+
+### `getWaveform(input, options?)`
+
+```typescript
+function getWaveform(
+  input: string,
+  options?: {
+    samples?: number // how many bars, default 200
+    trackIndex?: number
+    startMs?: number
+    endMs?: number
+  }
+): Promise<{
+  peaks: number[] // the loudest moment of each interval, 0–1
+  rms: number[] // the average level of each interval, 0–1
+  intervalMs: number
+  durationMs: number
+}>
+```
+
+Works on audio and video files and writes nothing to disk. The levels are absolute; divide by `Math.max(...peaks)` to make a quiet recording fill the view.
+
+### `createAnimatedImage(input, output, options?)`
+
+```typescript
+function createAnimatedImage(
+  input: string,
+  output: string, // .gif, .webp, .apng or .png
+  options?: {
+    startMs?: number
+    endMs?: number
+    fps?: number // default 12
+    maxWidth?: number // default 480
+    maxHeight?: number
+    speed?: number // default 1
+    plays?: number // 0 (default) is forever
+    quality?: number // WebP, 0–1, default 0.75
+  }
+): Promise<AnimatedImageResult>
+```
+
+GIFs get a 256-colour palette made for the clip. WebP is usually several times smaller and keeps all colours; React Native's `<Image>` plays both on iOS; on Android it needs Fresco's `animated-gif` or `animated-webp` dependency.
 
 ### `createThumbnail(input, output, options?)`
 
 ```typescript
 function createThumbnail(
   input: string,
-  output: string, // .jpg / .jpeg or .png
+  output: string, // .jpg / .jpeg, .png, .webp or .avif
   options?: {
     timeMs?: number // default 0, clamped to the video's length
     maxWidth?: number
     maxHeight?: number
-    quality?: number // JPEG, 0–1, default 0.8
+    quality?: number // 0–1 for JPEG, WebP and AVIF, default 0.8
   }
 ): Promise<{ path: string; width: number; height: number; timeMs: number }>
 ```
 
 Seeks to the nearest keyframe before `timeMs` and decodes forward to the exact frame, so it is fast even deep into long videos. Throws `MunimFfmpegError` (`NO_VIDEO_STREAM`, `FAILED`, `CANCELLED`).
+
+### `createThumbnails(input, outputFor, options?)`
+
+```typescript
+function createThumbnails(
+  input: string,
+  outputFor: (index: number) => string,
+  options?: {
+    count?: number // spread evenly over the video, default 10
+    timesMs?: number[] // or exactly these times
+    maxWidth?: number
+    maxHeight?: number
+    quality?: number
+  }
+): Promise<Thumbnail[]>
+```
+
+Several frames as separate files, for the timeline of a trimming screen. Each frame is a quick seek, so the length of the video hardly matters.
+
+### `createThumbnailStrip(input, output, options?)`
+
+```typescript
+function createThumbnailStrip(
+  input: string,
+  output: string,
+  options?: {
+    count?: number // default 10
+    columns?: number // default: one row
+    maxTileWidth?: number // default 160
+    maxTileHeight?: number
+    quality?: number
+  }
+): Promise<{
+  path: string
+  columns: number
+  rows: number
+  tileWidth: number
+  tileHeight: number
+  timesMs: number[] // the time each frame stands for
+}>
+```
+
+One image with every frame: a scrubber's background, or a sprite sheet for seek previews. Reads the video once. For long videos (five seconds or more between frames) only keyframes are decoded, so a frame can be a moment off.
+
+### `createHls(input, directory, options?)`
+
+```typescript
+function createHls(
+  input: string,
+  directory: string, // created if missing
+  options?: {
+    renditions?: {
+      maxWidth?: number
+      maxHeight?: number
+      videoBitrateKbits?: number
+    }[]
+    segmentSeconds?: number // default 6
+    segmentType?: 'mpegts' | 'fmp4'
+    codec?: 'h264' | 'hevc' | 'av1'
+    // …audioBitrateKbits, hardware, hardwareDecoding, and the callbacks
+  }
+): Promise<{
+  playlist: string // the master playlist
+  copied: boolean
+  encoder?: string
+  variants: {
+    playlist: string
+    width?: number
+    height?: number
+    videoBitrateKbits?: number
+  }[]
+  session: FFmpegSessionResult
+}>
+```
+
+Packages a video for HTTP Live Streaming: `master.m3u8`, and one folder of segments per quality level, with keyframes aligned so players can switch between them. All paths inside are relative, so the directory can be uploaded as it is. Without `renditions` or `codec`, H.264 or HEVC video with AAC sound is split up without re-encoding (`copied: true`), and segments then end on the source's keyframes.
+
+### `trackProgress(durationSeconds, onProgress)`
+
+```typescript
+function trackProgress(
+  durationSeconds: number | undefined,
+  onProgress: (progress: TranscodeProgress) => void
+): FFmpegStatisticsCallback
+```
+
+Gives your own `execute()` commands the progress object the helpers report. `durationSeconds` is the length of the output.
+
+```typescript
+const duration = getMediaDuration(await getMediaInformation(inputPath))
+await execute(
+  ['-y', '-i', inputPath, '-c:v', 'libvpx-vp9', outputPath],
+  undefined,
+  trackProgress(duration, ({ fraction, etaMs }) => {
+    console.log(Math.round((fraction ?? 0) * 100), '%', etaMs, 'ms left')
+  })
+)
+```
+
+### `getMediaSummary(path)` / `summarizeMedia(information)`
+
+`getMediaInformation()` as plain numbers and named tracks:
+
+```typescript
+type MediaSummary = {
+  container?: string
+  durationMs?: number
+  sizeBytes?: number
+  bitrateKbits?: number
+  video?: {
+    codec?: string
+    profile?: string
+    width?: number // as displayed, after rotation
+    height?: number
+    rotation: number
+    frameRate?: number
+    bitrateKbits?: number
+    pixelFormat?: string
+    hdr: boolean
+  }
+  audioTracks: {
+    codec?: string
+    sampleRate?: number
+    channels?: number
+    channelLayout?: string
+    bitrateKbits?: number
+    language?: string
+    title?: string
+  }[]
+  subtitleTracks: { codec?: string; language?: string; title?: string }[]
+  chapters: { startMs: number; endMs: number; title?: string }[]
+  tags: Record<string, string>
+}
+```
 
 ### Stream helpers
 
@@ -718,6 +1068,14 @@ function getDisplaySize(
   stream: MediaStream
 ): { width: number; height: number } | undefined
 function getFrameRate(stream: MediaStream): number | undefined
+```
+
+### `escapeFilterValue(value)`
+
+Escapes a value, such as a file path, for use inside a filter graph you write yourself.
+
+```typescript
+const filter = `subtitles=filename=${escapeFilterValue(normalizePath(srtPath))}`
 ```
 
 ### `normalizePath(value)`
@@ -760,7 +1118,66 @@ const information = await getMediaInformation(inputPath)
 console.log(JSON.stringify(information, null, 2))
 ```
 
+### Trim, join and edit
+
+```typescript
+import { concatVideos, editVideo, trimVideo } from 'munim-ffmpeg'
+
+// Lossless and instant; use mode: 'accurate' to cut on the exact frame.
+await trimVideo(inputPath, clipPath, { startMs: 5000, endMs: 15000 })
+
+const { mode } = await concatVideos([introPath, clipPath], joinedPath)
+
+await editVideo(joinedPath, outputPath, {
+  crop: { x: 420, y: 0, width: 1080, height: 1080 },
+  speed: 1.5,
+  watermark: { image: logoPath, position: 'topRight', opacity: 0.8 },
+  text: { text: 'Day one', position: 'bottom', endMs: 3000 },
+  onProgress: ({ fraction, etaMs }) => update(fraction, etaMs),
+})
+```
+
+### Make a GIF or an animated WebP
+
+```typescript
+import { createAnimatedImage } from 'munim-ffmpeg'
+
+await createAnimatedImage(inputPath, `${cacheDirectory}preview.webp`, {
+  startMs: 2000,
+  endMs: 5000,
+  maxWidth: 320,
+})
+```
+
+### Draw a waveform
+
+```typescript
+import { getWaveform } from 'munim-ffmpeg'
+
+const { peaks } = await getWaveform(recordingPath, { samples: 60 })
+const loudest = Math.max(...peaks, 0.001)
+const bars = peaks.map((peak) => (peak / loudest) * barHeight)
+```
+
+### Package a video for streaming
+
+```typescript
+import { createHls } from 'munim-ffmpeg'
+
+const { playlist } = await createHls(inputPath, `${cacheDirectory}stream`, {
+  renditions: [{ maxHeight: 1080 }, { maxHeight: 720 }, { maxHeight: 480 }],
+})
+```
+
 ### Extract an audio track
+
+```typescript
+import { extractAudio } from 'munim-ffmpeg'
+
+await extractAudio(inputPath, `${cacheDirectory}sound.mp3`)
+```
+
+Or with a plain command:
 
 ```typescript
 import { execute } from 'munim-ffmpeg'
@@ -910,6 +1327,8 @@ await execute([
 React Native's `<Image>` displays AVIF natively on iOS 16+ and Android 12+.
 
 ### Burn subtitles into a video
+
+`burnSubtitles(inputPath, subtitlePath, outputPath)` does this in one call, choosing the encoder and escaping the path. The commands below are the same thing by hand.
 
 The bundled builds include libass with FreeType, HarfBuzz, and FriBidi, so ASS/SSA styling and complex scripts (Arabic, Urdu, and other RTL or shaped text) render correctly. System fonts are found automatically — through Core Text on iOS and through fontconfig scanning `/system/fonts` on Android.
 
@@ -1116,7 +1535,7 @@ if (result.success) {
 
 The JavaScript, TypeScript, Swift, Kotlin, C core, and generated Nitro bridge in this repository are Apache-2.0.
 
-The bundled FFmpeg 9.0.2 is **LGPLv3**, on both platforms. It is configured without `--enable-gpl`, so no x264, x265, xvid, or vid.stab. The external libraries it links are LAME (LGPL), Opus (BSD), libvpx (BSD), dav1d (BSD), libaom (BSD 2-clause with the Alliance for Open Media patent licence), openh264 (BSD 2-clause), libass (ISC), FreeType (FTL, BSD-style with credit), HarfBuzz (MIT-style), FriBidi (LGPL), and, on Android only, mbedTLS (Apache-2.0), fontconfig (MIT-style), and expat (MIT). None of them change the LGPL story.
+The bundled FFmpeg 9.1 is **LGPLv3**, on both platforms. It is configured without `--enable-gpl`, so no x264, x265, xvid, or vid.stab. The external libraries it links are LAME (LGPL), Opus (BSD), libvpx (BSD), dav1d (BSD), libaom (BSD 2-clause with the Alliance for Open Media patent licence), SVT-AV1 (BSD 3-clause clear, with the same patent licence), libwebp (BSD 3-clause with a patent grant), openh264 (BSD 2-clause), libass (ISC), FreeType (FTL, BSD-style with credit), HarfBuzz (MIT-style), FriBidi (LGPL), and, on Android only, mbedTLS (Apache-2.0), fontconfig (MIT-style), and expat (MIT). None of them change the LGPL story.
 
 > **A note on H.264 patents.** Hardware encoders are covered by the licences device manufacturers already pay for. Software H.264 encoding through `libopenh264` is not: Cisco's royalty coverage applies to _their_ prebuilt binary, and this package builds openh264 from source. If you ship software H.264 encoding at scale, check where you stand with AVC licensing. Hardware encoders avoid the question entirely, which is why `pickEncoder` should list them first.
 
@@ -1140,7 +1559,6 @@ Rebuild the native app after installing both `munim-ffmpeg` and `react-native-ni
 
 - Confirm the file exists and the app can read it.
 - Confirm the output directory already exists and is writable.
-- Copy Android `content://` inputs into app storage.
 - Copy temporary picker or photo-library assets when necessary.
 - Log the exact argument array and native output while removing private path data from bug reports.
 
@@ -1171,16 +1589,18 @@ npm install
 npm run check   # codegen, typecheck, example typecheck, build, pack dry-run
 ```
 
+`npm test` runs the high-level helpers against real files when `ffmpeg` and `ffprobe` are on the `PATH` (or in `MUNIM_FFMPEG_TEST_FFMPEG` and `MUNIM_FFMPEG_TEST_FFPROBE`), and skips those tests otherwise.
+
 Individual steps are available as `npm run codegen`, `typecheck`, `typecheck:example`, and `build`.
 
 Nitrogen output under `nitrogen/generated` is committed. Change the `.nitro.ts` specification and rerun `npm run codegen` instead of editing generated files directly.
 
 ### Example app
 
-`example/` is an Expo SDK 57 app — a development build, since Expo Go cannot load native modules — with two screens:
+`example/` is an Expo SDK 58 app — a development build, since Expo Go cannot load native modules — with two screens:
 
 - **Playground** picks a video with `expo-document-picker` (or generates one from JavaScript fixtures), inspects it, transcodes it through the device's hardware H.264 encoder via `pickEncoder`, writes an AVIF still, embeds soft subtitles into an MKV, burns them in with libass, and shows progress from the statistics callback with a cancel button wired to `onSessionCreated`. Each action is a plain argument array, so [`example/Playground.tsx`](./example/Playground.tsx) doubles as a recipe book.
-- **Device suite** runs the 30+ checks used to verify every release: H.264 and HEVC encoding, VP9/Opus in WebM, MP3, AAC, AVIF, scaling and multi-step filter graphs, software H.264 via openh264, subtitle burn-in and embedding, muxing, demuxing, trimming, concatenation, thumbnails, audio resampling, awkward file paths, concurrent sessions, single and global cancellation, protocol support, and both failure paths. It runs on launch, renders each result, writes `munim-ffmpeg-suite.json` to the app's document directory, and logs it as `MUNIM_FFMPEG_SUITE_RESULT`.
+- **Device suite** runs the 40+ checks used to verify every release: H.264 and HEVC encoding, VP9/Opus in WebM, MP3, AAC, AVIF, scaling and multi-step filter graphs, software H.264 via openh264, subtitle burn-in and embedding, muxing, demuxing, trimming, concatenation, thumbnails, audio resampling, the high-level helpers (trimming, joining, editing, overlays, GIF and WebP, waveforms, HLS), awkward file paths, concurrent sessions, single and global cancellation, protocol support, and both failure paths. It runs on launch, renders each result, writes `munim-ffmpeg-suite.json` to the app's document directory, and logs it as `MUNIM_FFMPEG_SUITE_RESULT`.
 
 ```bash
 npm run example:ios
